@@ -1,14 +1,16 @@
 from models.base_model import ModeloBase
 
-# Mientras no exista un empleado en sesión, los productos nuevos se asignan al empleado 1.
-ID_EMPLEADO_DEFAULT = 1
-
 
 class ProductoModel(ModeloBase):
     TABLA = "productos"
     COL_ID = "id"
     COLUMNAS = ("nombre_articulo", "fecha_registro", "observaciones", "marca",
-                "descripcion", "tipo", "modelo", "cantidad", "precio_venta", "ubicacion")
+                "descripcion", "tipo", "modelo", "cantidad", "precio_venta", "ubicacion",
+                "idEmpleado", "idProveedor")
     COLUMNAS_BUSQUEDA = ("nombre_articulo", "observaciones", "marca",
-                         "descripcion", "tipo", "modelo", "ubicacion")
-    EXTRAS_INSERT = {"idEmpleado": ID_EMPLEADO_DEFAULT}
+                         "descripcion", "tipo", "modelo", "ubicacion", "proveedor", "empleado")
+    COL_ESTATUS = "estatus"
+    LECTURA_EXTRA = {
+        "proveedor": "(SELECT p.nombre FROM proveedores p WHERE p.idProveedor = productos.idProveedor)",
+        "empleado": "(SELECT e.nombre FROM empleados e WHERE e.idEmpleado = productos.idEmpleado)",
+    }

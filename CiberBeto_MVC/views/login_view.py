@@ -1,5 +1,6 @@
 import customtkinter as ctk
 
+from models.base_model import ErrorBD
 from views import avisos
 from views import estilos as e
 from views.componentes import boton, entrada, etiqueta
@@ -28,11 +29,11 @@ class PantallaLogin(ctk.CTkFrame):
                      text_color=e.TEXTO_SUAVE).place(relx=0.5, y=142, anchor="n")
 
         etiqueta(tarjeta, "Usuario", 13, "bold", ancho=340).place(x=30, y=186)
-        self.entry_usuario = entrada(tarjeta, 340, 46, "usuario", corner_radius=14)
+        self.entry_usuario = entrada(tarjeta, 340, 46, "Escribe el nombre de usuario", corner_radius=14)
         self.entry_usuario.place(x=30, y=212)
 
         etiqueta(tarjeta, "Contraseña", 13, "bold", ancho=340).place(x=30, y=272)
-        self.entry_password = entrada(tarjeta, 340, 46, "contraseña",
+        self.entry_password = entrada(tarjeta, 340, 46, "Escribe tu contraseña",
                                       corner_radius=14, show="*")
         self.entry_password.place(x=30, y=298)
 
@@ -45,7 +46,12 @@ class PantallaLogin(ctk.CTkFrame):
     def _ingresar(self):
         usuario = self.entry_usuario.get()
         password = self.entry_password.get()
-        if self.controller.verificar(usuario, password):
+        try:
+            entro = self.controller.verificar(usuario, password)
+        except ErrorBD as err:
+            avisos.error(self, "No se pudo iniciar sesión", str(err))
+            return
+        if entro:
             self.al_entrar()
         else:
             avisos.error_login(self, al_reintentar=self._reintentar)
