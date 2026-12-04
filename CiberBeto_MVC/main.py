@@ -1,11 +1,13 @@
 import customtkinter as ctk
 
+from controllers import sesion
 from controllers.auth_controller import AuthController
+from controllers.producto_controller import ProductoController
 from models.esquema import actualizar_esquema
+from views.barra_view import BarraLateral
 from views.crud_view import PantallaCrud
 from views.form_view import PantallaFormulario
 from views.login_view import PantallaLogin
-from views.menu_view import PantallaMenu
 from views.recursos import escala
 
 
@@ -16,29 +18,57 @@ class App(ctk.CTk):
         ctk.set_appearance_mode("light")
         self.resizable(False, False)
         self._pantalla = None
+        self._barra = None
         self.ir_login()
 
     def mostrar(self, clase, *args):
         pantalla = clase(self, *args)
         if self._pantalla is not None:
             self._pantalla.destroy()
+        con_barra = getattr(pantalla, "CON_BARRA", False)
+        if con_barra and self._barra is None:
+            self._barra = BarraLateral(self)
+            self._barra.place(x=0, y=0)
+        elif not con_barra and self._barra is not None:
+            self._barra.destroy()
+            self._barra = None
+        if con_barra:
+            self._barra.marcar(type(pantalla.controller))
+
+        x_pantalla = BarraLateral.ANCHO if con_barra else 0
+        ancho = pantalla.ANCHO + x_pantalla
         k = escala(self)
-        x = max((self.winfo_screenwidth() - int(pantalla.ANCHO * k)) // 2, 0)
+        x = max((self.winfo_screenwidth() - int(ancho * k)) // 2, 0)
         y = max((self.winfo_screenheight() - int(pantalla.ALTO * k)) // 2 - 20, 0)
         self.title(pantalla.titulo)
-        self.geometry(f"{pantalla.ANCHO}x{pantalla.ALTO}+{x}+{y}")
+        self.geometry(f"{ancho}x{pantalla.ALTO}+{x}+{y}")
         self.configure(fg_color=pantalla.cget("fg_color"))
-        pantalla.place(x=0, y=0)
+        pantalla.place(x=x_pantalla, y=0)
         self._pantalla = pantalla
 
     def ir_login(self):
-        self.mostrar(PantallaLogin, AuthController(), lambda: self.after(10, self.ir_menu))
+        sesion.cerrar()
+        self.mostrar(PantallaLogin, AuthController(),
+                     lambda: self.after(10, lambda: self.ir_modulo(ProductoController, forzar=True)))
 
-    def ir_menu(self):
-        self.mostrar(PantallaMenu)
+    def cerrar_sesion(self):
+        """Vuelve al inicio de sesión; si el formulario tiene cambios sin guardar, pregunta antes."""
+        confirmar = getattr(self._pantalla, "confirmar_salida", None)
+        if confirmar is None:
+            self.ir_login()
+        else:
+            confirmar(self.ir_login)
 
-    def ir_modulo(self, controller_cls):
-        self.mostrar(PantallaCrud, controller_cls)
+    def ir_modulo(self, controller_cls, forzar=False):
+        """Abre la lista de un módulo; si el formulario tiene cambios sin guardar, pregunta antes."""
+        if not sesion.puede_ver(controller_cls.TITULO):      # el rol no tiene acceso a ese módulo
+            return
+        destino = lambda: self.mostrar(PantallaCrud, controller_cls)
+        confirmar = getattr(self._pantalla, "confirmar_salida", None)
+        if forzar or confirmar is None:
+            destino()
+        else:
+            confirmar(destino)
 
     def ir_formulario(self, controller, id_=None, valores=None):
         self.mostrar(PantallaFormulario, controller, id_, valores)

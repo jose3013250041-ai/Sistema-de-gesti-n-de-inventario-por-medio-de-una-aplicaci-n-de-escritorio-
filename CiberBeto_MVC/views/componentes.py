@@ -19,6 +19,12 @@ def boton(master, texto, comando, ancho=170, alto=44, tam=16, estilo="primario")
         font=e.fuente_texto(tam, "bold"))
 
 
+def aplicar_estilo(boton_ctk, estilo):
+    relleno, hover, color_texto, borde, color_borde = _ESTILOS_BOTON[estilo]
+    boton_ctk.configure(fg_color=relleno, hover_color=hover, text_color=color_texto,
+                        border_width=borde, border_color=color_borde)
+
+
 def boton_ayuda(master, comando):
     normal, resaltado = "#e3ecf8", "#d2e1f4"
     marco = ctk.CTkFrame(master, width=36, height=36, corner_radius=18,

@@ -1,21 +1,24 @@
 import tkinter as tk
+from decimal import Decimal, InvalidOperation
 
 import customtkinter as ctk
 
 from models.base_model import ErrorBD
 from views import avisos
 from views import estilos as e
-from views.componentes import boton, boton_ayuda, entrada, etiqueta
+from views.componentes import aplicar_estilo, boton, boton_ayuda, entrada, etiqueta
 from views.recursos import escala, icono
 
 
 class PantallaCrud(ctk.CTkFrame):
-    ANCHO, ALTO = 905, 600
-    X_TABLA, Y_TABLA = 50, 140
-    ANCHO_TABLA = 730
-    ANCHO_ICONOS = 80
-    ALTO_ENCABEZADO, ALTO_FILA = 50, 52
-    ALTO_CUERPO = 292
+    ANCHO, ALTO = 960, 640
+    CON_BARRA = True
+    MARGEN = 28
+    Y_TABLA = 150
+    ANCHO_TABLA = 840
+    ANCHO_ICONOS = 62
+    ALTO_ENCABEZADO, ALTO_FILA = 44, 52
+    ALTO_CUERPO = 396
     MAX_FILAS = 200
 
     def __init__(self, app, controller_cls):
@@ -25,14 +28,19 @@ class PantallaCrud(ctk.CTkFrame):
         self.controller = controller_cls()
         self.titulo = f"Ciber Beto - {self.controller.TITULO}"
         self._filtro_aplicado = ""
+        self._busqueda_pendiente = None
+        self._fila_activa = None
+        self.estatus = "V"
 
         self._k = escala(self)
+        # Las tablas con muchas columnas (Productos) usan letra de 11 px para que quepan sin cortar palabras.
+        self._tam_tabla = 11 if len(self.controller.campos_tabla) > 10 else 12
         self._anchos = self._calcular_anchos()
         self._construir()
         self._cargar()
 
     def _calcular_anchos(self):
-        pesos = [c.peso for c in self.controller.CAMPOS]
+        pesos = [c.peso for c in self.controller.campos_tabla]
         anchos = [max(50, self.ANCHO_TABLA * p // sum(pesos)) for p in pesos]
         anchos[-1] += self.ANCHO_TABLA - sum(anchos)
         return anchos
@@ -69,97 +77,207 @@ class PantallaCrud(ctk.CTkFrame):
         cabecera = ctk.CTkFrame(self, width=self.ANCHO, height=80, corner_radius=0,
                                 fg_color=e.TARJETA, border_width=0)
         cabecera.place(x=0, y=0)
-        ctk.CTkLabel(cabecera, text=self.controller.TITULO, font=e.fuente_titulo(30),
-                     text_color=e.TEXTO).place(relx=0.5, rely=0.5, anchor="center")
-        boton_ayuda(cabecera, lambda: avisos.ayuda_rapida(self)).place(x=827, y=23)
+        ctk.CTkLabel(cabecera, text=self.controller.TITULO, font=e.fuente_titulo(28),
+                     text_color=e.TEXTO).place(x=self.MARGEN, rely=0.5, anchor="w")
+        boton_ayuda(cabecera, lambda: avisos.ayuda_rapida(self)
+                    ).place(x=self.ANCHO - self.MARGEN - 36, y=22)
         ctk.CTkFrame(self, width=self.ANCHO, height=1, corner_radius=0,
                      fg_color=e.BORDE).place(x=0, y=80)
 
-        self.buscador = entrada(self, 504, 38,
-                                "Buscar por ID o nombre... (Enter para buscar)")
-        self.buscador.place(x=50, y=92)
+        con_estatus = self.controller.tiene_estatus
+        self.buscador = entrada(self, 370 if con_estatus else 560, 38,
+                                "Buscar por nombre...")
+        self.buscador.place(x=self.MARGEN, y=96)
         self.buscador.bind("<Return>", lambda _ev: self._cargar())
         self.buscador.bind("<KeyRelease>", self._al_teclear)
-        boton(self, "Agregar", self._agregar, ancho=162, alto=38).place(x=618, y=92)
+        if con_estatus:
+            self._botones_estatus = {}
+            for clave, texto, x, ancho in (("V", "Activos", self.MARGEN + 384, 100),
+                                           ("B", "Inactivos", self.MARGEN + 492, 108)):
+                self._botones_estatus[clave] = boton(
+                    self, texto, lambda c=clave: self._filtrar_estatus(c), ancho=ancho, alto=38, tam=14)
+                self._botones_estatus[clave].place(x=x, y=96)
+            self._pintar_filtro()
+        if self.controller.puede("agregar"):
+            boton(self, "Agregar", self._agregar, ancho=162, alto=38
+                  ).place(x=self.MARGEN + self.ANCHO_TABLA - 162, y=96)
 
         self._dibujar_encabezado()
         self.cuerpo = ctk.CTkScrollableFrame(
-            self, width=self.ANCHO_TABLA + self.ANCHO_ICONOS + 10, height=self.ALTO_CUERPO,
+            self, width=self.ANCHO_TABLA + self.ANCHO_ICONOS + 8, height=self.ALTO_CUERPO,
             fg_color="transparent", corner_radius=0, border_width=0,
             scrollbar_button_color=e.BORDE_FUERTE, scrollbar_button_hover_color=e.PRIMARIO)
-        self.cuerpo.place(x=self.X_TABLA, y=self.Y_TABLA + self.ALTO_ENCABEZADO)
+        self.cuerpo.place(x=self.MARGEN, y=self.Y_TABLA + self.ALTO_ENCABEZADO)
 
         self.contador = etiqueta(self, "", 12, color=e.TEXTO_SUAVE, ancho=400)
-        self.contador.place(x=50, y=490)
-        boton(self, "Regresar", self.app.ir_menu, estilo="secundario").place(x=610, y=520)
+        self.contador.place(x=self.MARGEN, y=self.ALTO - 36)
 
-    def _celda(self, master, texto, x0, x1, alto, encabezado=False, fondo=e.TARJETA):
-        tk.Label(
-            master, text=texto, anchor="w", justify="left", padx=self._px(5),
-            wraplength=x1 - x0 - self._px(12), bd=0, highlightthickness=1,
-            highlightbackground=e.BORDE,
-            bg=e.ENCABEZADO_TABLA if encabezado else fondo, fg=e.TEXTO,
-            font=(e.familia_texto(), -self._px(12), "bold" if encabezado else "normal"),
-        ).place(x=x0, y=0, width=x1 - x0 + 1, height=alto)
+    def _pintar_filtro(self):
+        for clave, boton_filtro in self._botones_estatus.items():
+            aplicar_estilo(boton_filtro, "primario" if clave == self.estatus else "secundario")
+
+    def _filtrar_estatus(self, clave):
+        if clave != self.estatus:
+            self.estatus = clave
+            self._pintar_filtro()
+            self._cargar()
+
+    def _celda(self, master, campo, texto, x0, x1, encabezado=False):
+        derecha = campo.tipo in ("entero", "decimal")
+        color = e.TEXTO_SUAVE if encabezado else e.TEXTO
+        if campo.tipo == "estatus" and not encabezado:
+            color = e.VERDE if texto == "Activo" else e.ROJO
+        return tk.Label(
+            master, text=texto, anchor="e" if derecha else "w",
+            justify="right" if derecha else "left", padx=self._px(4),
+            wraplength=x1 - x0 - self._px(8), bd=0, highlightthickness=0,
+            bg=e.FONDO if encabezado else e.TARJETA,
+            fg=color,
+            font=(e.familia_texto(), -self._px(self._tam_tabla), "bold" if encabezado else "normal"))
 
     def _dibujar_encabezado(self):
         alto = self._px(self.ALTO_ENCABEZADO)
-        self._marco_encabezado = tk.Frame(
-            self, bg=e.FONDO, width=self._px(self.ANCHO_TABLA) + 1, height=alto)
-        self._marco_encabezado.place(x=self._px(self.X_TABLA), y=self._px(self.Y_TABLA))
+        ancho = self._px(self.ANCHO_TABLA + self.ANCHO_ICONOS)
+        self._marco_encabezado = tk.Frame(self, bg=e.FONDO, width=ancho, height=alto)
+        self._marco_encabezado.place(x=self._px(self.MARGEN), y=self._px(self.Y_TABLA))
         bordes = self._bordes_columnas()
-        for i, campo in enumerate(self.controller.CAMPOS):
-            self._celda(self._marco_encabezado, campo.encabezado,
-                        bordes[i], bordes[i + 1], alto, True)
+        for i, campo in enumerate(self.controller.campos_tabla):
+            self._celda(self._marco_encabezado, campo, campo.encabezado,
+                        bordes[i], bordes[i + 1], True
+                        ).place(x=bordes[i], y=0, width=bordes[i + 1] - bordes[i], height=alto - 1)
+        tk.Frame(self._marco_encabezado, bg=e.BORDE_FUERTE).place(x=0, y=alto - 1, width=ancho, height=1)
+
+    @staticmethod
+    def _formatear(campo, texto):
+        """Los precios se muestran como moneda ($2,899.00); el formulario conserva 2899.00."""
+        if campo.tipo == "decimal" and texto:
+            try:
+                return f"${Decimal(texto):,.2f}"
+            except InvalidOperation:
+                pass
+        return texto
 
     def _al_teclear(self, _evento=None):
-        """La búsqueda se hace con Enter; si se borra el texto, vuelve la lista completa."""
-        if not self.buscador.get().strip() and self._filtro_aplicado:
+        """Busca mientras se escribe (con una pausa de 250 ms para no consultar en cada tecla).
+        Si se borra el texto, vuelve la lista completa."""
+        if self._busqueda_pendiente is not None:
+            self.after_cancel(self._busqueda_pendiente)
+        self._busqueda_pendiente = self.after(250, self._buscar_al_teclear)
+
+    def _buscar_al_teclear(self):
+        self._busqueda_pendiente = None
+        if self.buscador.get().strip() != self._filtro_aplicado:
             self._cargar()
+
+    def destroy(self):
+        if self._busqueda_pendiente is not None:
+            self.after_cancel(self._busqueda_pendiente)
+            self._busqueda_pendiente = None
+        super().destroy()
 
     def _cargar(self):
         self._filtro_aplicado = self.buscador.get().strip()
+        self._fila_activa = None
         for hijo in self.cuerpo.winfo_children():
             hijo.destroy()
         try:
-            filas = self.controller.listar(self.buscador.get())
+            filas = self.controller.listar(
+                self.buscador.get(), self.estatus if self.controller.tiene_estatus else None)
         except ErrorBD as err:
             filas = []
             avisos.error(self, "No se pudo consultar", str(err))
 
-        for indice, (id_, textos) in enumerate(filas[:self.MAX_FILAS]):
-            self._dibujar_fila(id_, textos, indice)
+        for id_, textos in filas[:self.MAX_FILAS]:
+            self._dibujar_fila(id_, textos)
 
         total = len(filas)
-        mostradas = min(total, self.MAX_FILAS)
         if total == 0:
-            self.contador.configure(text="Sin resultados")
+            nombre = self._nombre_lista()
+            if self._filtro_aplicado:
+                mensaje = f"Sin resultados para «{self._filtro_aplicado}»."
+            elif self.estatus == "B" and self.controller.tiene_estatus:
+                mensaje = f"No hay {nombre}."
+            else:
+                mensaje = f"Aún no hay {nombre}."
+                if self.controller.puede("agregar"):
+                    mensaje += " Presiona Agregar para comenzar."
+            ctk.CTkLabel(self.cuerpo, text=mensaje, font=e.fuente_texto(15),
+                         text_color=e.TEXTO_SUAVE).pack(pady=70)
+            self.contador.configure(text="")
         else:
             self.contador.configure(
-                text=f"Mostrando {mostradas} de {total} {self.controller.TITULO.lower()}")
+                text=f"Mostrando {min(total, self.MAX_FILAS)} de {total} {self._nombre_lista()}")
 
-    def _dibujar_fila(self, id_, textos, indice=0):
+    def _nombre_lista(self):
+        nombre = self.controller.TITULO.lower()
+        if self.controller.tiene_estatus:
+            nombre += " activos" if self.estatus == "V" else " inactivos"
+        return nombre
+
+    def _dibujar_fila(self, id_, textos):
         alto = self._px(self.ALTO_FILA)
-        fila = tk.Frame(self.cuerpo, bg=e.FONDO, height=alto,
-                        width=self._px(self.ANCHO_TABLA + self.ANCHO_ICONOS))
+        ancho = self._px(self.ANCHO_TABLA + self.ANCHO_ICONOS)
+        fila = tk.Frame(self.cuerpo, bg=e.TARJETA, height=alto, width=ancho)
         fila.pack(anchor="w")
-        fondo = e.FILA_ALTERNA if indice % 2 else e.TARJETA
         bordes = self._bordes_columnas()
-        for i, texto in enumerate(textos):
-            self._celda(fila, texto, bordes[i], bordes[i + 1], alto, fondo=fondo)
+        celdas = []
+        for i, (campo, texto) in enumerate(zip(self.controller.campos_tabla, textos)):
+            celda = self._celda(fila, campo, self._formatear(campo, texto), bordes[i], bordes[i + 1])
+            celda.place(x=bordes[i], y=0, width=bordes[i + 1] - bordes[i], height=alto - 1)
+            celdas.append(celda)
+        tk.Frame(fila, bg=e.BORDE).place(x=0, y=alto - 1, width=ancho, height=1)
 
         def icono_boton(archivo, posicion_x, comando):
             # CTkButton sí se escala solo (tamaño y posición), por eso va en píxeles de diseño.
-            ctk.CTkButton(
+            boton_icono = ctk.CTkButton(
                 fila, text="", image=icono(archivo, 20, color=e.ICONO), width=30,
-                height=30, corner_radius=5, border_width=0, fg_color="transparent",
-                hover_color=e.HOVER_SUAVE, command=comando
-            ).place(x=posicion_x, y=11)
+                height=30, corner_radius=6, border_width=0, fg_color="transparent",
+                bg_color=e.TARJETA, hover_color=e.HOVER_SUAVE, command=comando)
+            boton_icono.place(x=posicion_x, y=11)
+            return boton_icono
 
-        icono_boton("icono_lapiz.png", self.ANCHO_TABLA + 6,
-                    lambda: self._editar(id_))
-        icono_boton("icono_basura.png", self.ANCHO_TABLA + 46,
-                    lambda: self._eliminar(id_))
+        reactivar = self.controller.tiene_estatus and self.estatus == "B"
+        botones = []                      # según el rol: lápiz = editar, papelera = baja / eliminar
+        if self.controller.puede("editar"):
+            botones.append(icono_boton("icono_lapiz.png", self.ANCHO_TABLA + 2, lambda: self._editar(id_)))
+        if self.controller.puede("baja"):
+            botones.append(icono_boton("icono_restaurar.png" if reactivar else "icono_basura.png",
+                                       self.ANCHO_TABLA + 32, lambda: self._eliminar(id_)))
+
+        partes = (fila, celdas, botones)
+        for celda in celdas:
+            celda.bind("<Enter>", lambda _ev, p=partes: self._resaltar(p))
+        fila.bind("<Leave>", lambda _ev, p=partes: self._soltar(p))
+
+    @staticmethod
+    def _pintar(partes, color):
+        fila, celdas, botones = partes
+        fila.configure(bg=color)
+        for celda in celdas:
+            celda.configure(bg=color)
+        for boton_icono in botones:
+            boton_icono.configure(bg_color=color)
+
+    def _resaltar(self, partes):
+        if self._fila_activa is partes:
+            return
+        if self._fila_activa is not None:
+            self._pintar(self._fila_activa, e.TARJETA)
+        self._pintar(partes, e.FILA_HOVER)
+        self._fila_activa = partes
+
+    def _soltar(self, partes):
+        """Quita el resaltado solo si el puntero salió de la fila (no si pasó a una de sus celdas)."""
+        fila = partes[0]
+        try:
+            bajo_puntero = fila.winfo_containing(*fila.winfo_pointerxy())
+        except (KeyError, tk.TclError):
+            bajo_puntero = None
+        if bajo_puntero is not None and str(bajo_puntero).startswith(str(fila)):
+            return
+        if self._fila_activa is partes:
+            self._pintar(partes, e.TARJETA)
+            self._fila_activa = None
 
     def _agregar(self):
         self.app.ir_formulario(self.controller)
@@ -177,8 +295,22 @@ class PantallaCrud(ctk.CTkFrame):
         self.app.ir_formulario(self.controller, id_, valores)
 
     def _eliminar(self, id_):
-        avisos.confirmar_eliminar(self, self.controller.SINGULAR, id_,
-                                  lambda: self._confirmar_eliminar(id_))
+        if self.controller.tiene_estatus:
+            activar = self.estatus == "B"
+            avisos.confirmar_estatus(self, self.controller.SINGULAR, id_, activar,
+                                     lambda: self._cambiar_estatus(id_, activar))
+        else:
+            avisos.confirmar_eliminar(self, self.controller.SINGULAR, id_,
+                                      lambda: self._confirmar_eliminar(id_))
+
+    def _cambiar_estatus(self, id_, activar):
+        try:
+            self.controller.cambiar_estatus(id_, activar)
+        except ErrorBD as err:
+            avisos.error(self, "No se pudo actualizar", str(err))
+            return
+        self._cargar()
+        avisos.exito(self, f"El {self.controller.SINGULAR} quedó {'Activo' if activar else 'Inactivo'}.")
 
     def _confirmar_eliminar(self, id_):
         try:

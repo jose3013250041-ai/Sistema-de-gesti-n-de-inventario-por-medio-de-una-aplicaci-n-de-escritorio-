@@ -12,10 +12,11 @@ from views.recursos import icono
 
 
 class PantallaFormulario(ctk.CTkFrame):
-    ANCHO, ALTO = 905, 600
+    ANCHO, ALTO = 960, 640
+    CON_BARRA = True
     X_COLUMNAS = (28, 297)
-    Y_INICIO = 72
-    PASO = 83
+    Y_INICIO = 66
+    PASO = 80
     ANCHO_CAMPO, ALTO_CAMPO = 200, 34
 
     def __init__(self, app, controller, id_=None, valores=None):
@@ -33,41 +34,44 @@ class PantallaFormulario(ctk.CTkFrame):
         self.widgets, self.ayudas = {}, {}
 
         self._construir_panel_derecho()
-        self._construir_campos(valores or {})
+        # Al registrar, el controlador puede sugerir valores (ej. el empleado que inició sesión).
+        self._construir_campos(valores if valores is not None else controller.valores_iniciales())
         self._construir_pie()
         self._valores_iniciales = self._leer()
 
     def _construir_panel_derecho(self):
         panel = ctk.CTkFrame(self, width=279, height=self.ALTO, corner_radius=0,
                              fg_color=e.PRIMARIO, border_width=0)
-        panel.place(x=626, y=0)
+        panel.place(x=self.ANCHO - 279, y=0)
         ctk.CTkLabel(panel, text=f"{self.accion}\n{self.controller.TITULO}",
                      font=e.fuente_titulo(30), text_color=e.BLANCO,
-                     justify="center", width=239).place(relx=0.5, y=209, anchor="n")
+                     justify="center", width=239).place(relx=0.5, y=229, anchor="n")
         ctk.CTkLabel(panel, text="", image=icono("icono_papel.png", 71, color=e.BLANCO),
-                     width=71, height=71).place(relx=0.5, y=300, anchor="n")
+                     width=71, height=71).place(relx=0.5, y=320, anchor="n")
         boton_ayuda(panel, lambda: avisos.ayuda_rapida(self)).place(x=128, y=16)
 
     def _construir_campos(self, valores):
         filas = [0, 0]
-        for campo in self.controller.CAMPOS:
+        for campo in self.controller.campos_formulario:
             col = campo.columna
             x = self.X_COLUMNAS[col]
             y = self.Y_INICIO + filas[col] * self.PASO
             filas[col] += 1
 
-            etiqueta(self, f"{campo.etiqueta} *", 14, "bold").place(x=x, y=y - 24)
+            # La contraseña al actualizar es opcional (vacía = conservar la actual).
+            opcional = campo.tipo == "password" and self.id is not None
+            etiqueta(self, campo.etiqueta + ("" if opcional else " *"), 14, "bold").place(x=x, y=y - 24)
             widget = self._crear_widget(campo, x, y, valores.get(campo.clave, ""))
             self.widgets[campo.clave] = widget
-            ayuda = etiqueta(self, campo.ayuda, 12, color=e.TEXTO_SUAVE)
+            ayuda = etiqueta(self, campo.ayuda, 12, color=e.TEXTO_SUAVE, height=16)
             ayuda.place(x=x, y=y + self.ALTO_CAMPO + 3)
             self.ayudas[campo.clave] = ayuda
 
     def _crear_widget(self, campo, x, y, valor):
         limpiar = lambda *_a, k=campo.clave: self._limpiar_error(k)
 
-        if campo.tipo == "catalogo":
-            opciones = list(campo.opciones or [])
+        if campo.tipo in ("catalogo", "lista"):
+            opciones = self.controller.opciones(campo)
             if valor and valor not in opciones:      # dato antiguo fuera del catálogo
                 opciones.append(valor)
             widget = ctk.CTkComboBox(
@@ -82,7 +86,8 @@ class PantallaFormulario(ctk.CTkFrame):
             widget.place(x=x, y=y)
             return widget
 
-        widget = entrada(self, self.ANCHO_CAMPO, self.ALTO_CAMPO, campo.ejemplo)
+        extra = {"show": "*"} if campo.tipo == "password" else {}
+        widget = entrada(self, self.ANCHO_CAMPO, self.ALTO_CAMPO, campo.ejemplo, **extra)
         if valor:
             widget.insert(0, valor)
         widget.bind("<Key>", limpiar)
@@ -110,9 +115,9 @@ class PantallaFormulario(ctk.CTkFrame):
     def _construir_pie(self):
         etiqueta(self, "Todos los campos son obligatorios. Revisa el formato de "
                        "ejemplo en cada campo.", 12, color=e.TEXTO_SUAVE, ancho=440,
-                 wraplength=440, justify="left", height=36).place(x=28, y=472)
-        boton(self, self.accion, self._guardar).place(x=37, y=526)
-        boton(self, "Cancelar", self._cancelar, estilo="secundario").place(x=249, y=526)
+                 wraplength=440, justify="left", height=36).place(x=28, y=534)
+        boton(self, self.accion, self._guardar).place(x=37, y=574)
+        boton(self, "Cancelar", self._cancelar, estilo="secundario").place(x=249, y=574)
 
     def _leer(self):
         return {clave: w.get() for clave, w in self.widgets.items()}
@@ -141,7 +146,7 @@ class PantallaFormulario(ctk.CTkFrame):
         self._limpiar_error(clave)
 
     def _limpiar_error(self, clave):
-        campo = next(c for c in self.controller.CAMPOS if c.clave == clave)
+        campo = next(c for c in self.controller.campos_formulario if c.clave == clave)
         self.widgets[clave].configure(border_color=e.BORDE)
         self.ayudas[clave].configure(text=campo.ayuda, text_color=e.TEXTO_SUAVE)
 
@@ -169,13 +174,18 @@ class PantallaFormulario(ctk.CTkFrame):
         except ErrorBD as err:
             avisos.error(self, "No se pudo guardar", str(err))
             return
-        avisos.exito(self, al_cerrar=self._volver)
+        app = self.app
+        self._volver()
+        avisos.exito(app)
 
     def _cancelar(self):
+        self.confirmar_salida(self._volver)
+
+    def confirmar_salida(self, continuar):
         if self._hay_cambios():
-            avisos.salir_sin_guardar(self, al_salir=self._volver)
+            avisos.salir_sin_guardar(self, al_salir=continuar)
         else:
-            self._volver()
+            continuar()
 
     def _volver(self):
-        self.app.ir_modulo(type(self.controller))
+        self.app.ir_modulo(type(self.controller), forzar=True)

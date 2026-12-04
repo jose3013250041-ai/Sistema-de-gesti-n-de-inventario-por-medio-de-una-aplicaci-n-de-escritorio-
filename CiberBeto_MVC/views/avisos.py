@@ -54,15 +54,17 @@ def confirmar_eliminar(pantalla, singular, id_, al_confirmar):
            "Esta acción no se puede deshacer.",
            [("Cancelar", None, "secundario"), ("Eliminar", al_confirmar, "peligro")], "icono_warn.png")
 
-def confirmar_estatus(pantalla, singular, id_,activar, al_confirmar):
+
+def confirmar_estatus(pantalla, singular, id_, activar, al_confirmar):
     if activar:
         _Aviso(pantalla, f"¿Reactivar este {singular}?",
-               f"El {singular} con ID {id_} volverá a estar Activo."
-               [("Cancelar", None, "secundario"), ("Reactivar", al_confirmar, "primario")], "icono_ok.png")
+               f"El {singular} con ID {id_} volverá a estar Activo.",
+               [("Cancelar", None, "secundario"), ("Reactivar", al_confirmar, "primario")], "icono_warn.png")
     else:
-        _Aviso(pantalla, f"¿Desactivar este {singular}?",
-               f"El {singular} con ID {id_} pasará a estar Inactivo."
-               [("Cancelar", None, "secundario"), ("Desactivar", al_confirmar, "peligro")], "icono_warn.png")
+        _Aviso(pantalla, f"¿Dar de baja este {singular}?",
+               f"El {singular} con ID {id_} pasará a Inactivo. "
+               "Podrás reactivarlo desde la lista de inactivos.",
+               [("Cancelar", None, "secundario"), ("Dar de baja", al_confirmar, "peligro")], "icono_warn.png")
 
 
 def exito(pantalla, mensaje="La información se guardó correctamente.", duracion_ms=2600):
@@ -75,6 +77,7 @@ def exito(pantalla, mensaje="La información se guardó correctamente.", duracio
                  text_color=e.TEXTO).pack(side="left", padx=(0, 18))
     nota.place(relx=1.0, rely=1.0, x=-24, y=-24, anchor="se")
     ventana.after(duracion_ms, lambda: nota.winfo_exists() and nota.destroy())
+
 
 def error(pantalla, titulo, mensaje, texto_boton="Aceptar", al_cerrar=None):
     _Aviso(pantalla, titulo, mensaje, [(texto_boton, al_cerrar, "primario")], "icono_error.png")

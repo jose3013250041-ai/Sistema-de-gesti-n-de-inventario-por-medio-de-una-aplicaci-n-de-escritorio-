@@ -16,10 +16,14 @@ TEXTO = "#1f2d3d"
 TEXTO_SUAVE = "#6b7a96"
 PLACEHOLDER = "#9aa6bd"
 ICONO = "#4a5a78"
-ENCABEZADO_TABLA = "#e8eef9"
-FILA_ALTERNA = "#f7f9fd"
+FILA_HOVER = "#f2f6fc"
 ROJO = "#d64545"
 ROJO_HOVER = "#b83a3a"
+VERDE = "#2e9e6b"
+BARRA = "#1c3150"
+BARRA_HOVER = "#27426a"
+BARRA_LINEA = "#2c4770"
+TEXTO_BARRA = "#c5d3ea"
 
 FUENTES = ("Segoe UI", "Helvetica", "Arial")
 

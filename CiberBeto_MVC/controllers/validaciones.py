@@ -78,3 +78,24 @@ def de_catalogo(valor, opciones):
     if valor not in opciones:
         raise ErrorValidacion("Selecciona una opción del catálogo.")
     return valor
+
+
+USUARIO_RE = r"[A-Za-z0-9._-]{3,30}"
+PASSWORD_MIN, PASSWORD_MAX = 4, 64
+
+
+def usuario(valor):
+    valor = texto_requerido(valor, max_len=30)
+    if not re.fullmatch(USUARIO_RE, valor):
+        raise ErrorValidacion("De 3 a 30 caracteres: letras, números, . _ -")
+    return valor
+
+
+def password_opcional(valor):
+    """Devuelve "" si se dejó vacía (el controlador decide si eso es válido); si no, la valida."""
+    valor = valor or ""
+    if valor == "":
+        return ""
+    if not PASSWORD_MIN <= len(valor) <= PASSWORD_MAX:
+        raise ErrorValidacion(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres.")
+    return valor

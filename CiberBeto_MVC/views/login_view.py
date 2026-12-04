@@ -5,6 +5,7 @@ from views import avisos
 from views import estilos as e
 from views.componentes import boton, entrada, etiqueta
 
+
 class PantallaLogin(ctk.CTkFrame):
     ANCHO, ALTO = 480, 540
     titulo = "Ciber Beto - Inicio de Sesión"
@@ -28,7 +29,7 @@ class PantallaLogin(ctk.CTkFrame):
                      text_color=e.TEXTO_SUAVE).place(relx=0.5, y=142, anchor="n")
 
         etiqueta(tarjeta, "Usuario", 13, "bold", ancho=340).place(x=30, y=186)
-        self.entry_usuario = entrada(tarjeta, 340, 46, "Escribe tu nombre de usuario", corner_radius=14)
+        self.entry_usuario = entrada(tarjeta, 340, 46, "Escribe el nombre de usuario", corner_radius=14)
         self.entry_usuario.place(x=30, y=212)
 
         etiqueta(tarjeta, "Contraseña", 13, "bold", ancho=340).place(x=30, y=272)
