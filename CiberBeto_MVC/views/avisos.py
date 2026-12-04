@@ -54,11 +54,27 @@ def confirmar_eliminar(pantalla, singular, id_, al_confirmar):
            "Esta acción no se puede deshacer.",
            [("Cancelar", None, "secundario"), ("Eliminar", al_confirmar, "peligro")], "icono_warn.png")
 
+def confirmar_estatus(pantalla, singular, id_,activar, al_confirmar):
+    if activar:
+        _Aviso(pantalla, f"¿Reactivar este {singular}?",
+               f"El {singular} con ID {id_} volverá a estar Activo."
+               [("Cancelar", None, "secundario"), ("Reactivar", al_confirmar, "primario")], "icono_ok.png")
+    else:
+        _Aviso(pantalla, f"¿Desactivar este {singular}?",
+               f"El {singular} con ID {id_} pasará a estar Inactivo."
+               [("Cancelar", None, "secundario"), ("Desactivar", al_confirmar, "peligro")], "icono_warn.png")
 
-def exito(pantalla, mensaje="La información se guardó correctamente.", al_cerrar=None):
-    _Aviso(pantalla, "Operación exitosa", mensaje,
-           [("Aceptar", al_cerrar, "primario")], "icono_ok.png", alto=249)
 
+def exito(pantalla, mensaje="La información se guardó correctamente.", duracion_ms=2600):
+    ventana = pantalla.winfo_toplevel()
+    nota = ctk.CTkFrame(ventana, fg_color=e.TARJETA, corner_radius=14,
+                        border_width=2, border_color=e.VERDE)
+    ctk.CTkLabel(nota, text="", image=icono("icono_ok.png", 24), width=24,
+                 height=24).pack(side="left", padx=(14, 8), pady=12)
+    ctk.CTkLabel(nota, text=mensaje, font=e.fuente_texto(13, "bold"),
+                 text_color=e.TEXTO).pack(side="left", padx=(0, 18))
+    nota.place(relx=1.0, rely=1.0, x=-24, y=-24, anchor="se")
+    ventana.after(duracion_ms, lambda: nota.winfo_exists() and nota.destroy())
 
 def error(pantalla, titulo, mensaje, texto_boton="Aceptar", al_cerrar=None):
     _Aviso(pantalla, titulo, mensaje, [(texto_boton, al_cerrar, "primario")], "icono_error.png")
@@ -81,8 +97,12 @@ TEXTO_AYUDA_RAPIDA = (
     "• Precio: número con dos decimales (ej. 250.00).\n"
     "• Teléfono: de 7 a 20 caracteres (números, espacios, + - ( )).\n"
     "• Correo: formato nombre@dominio.com (sin espacios).\n"
-    "• Para buscar: escribe el ID o nombre y presiona Enter.\n"
-    "• Cancelar o Regresar te lleva a la pantalla anterior."
+    "• Para buscar: escribe el nombre; los resultados aparecen mientras escribes.\n"
+    "• Proveedor: elige quién surte el producto.\n"
+    "• Empleado: se asigna solo; el Administrador puede elegirlo.\n"
+    "• Empleados (solo Administrador): usuario, contraseña y rol.\n"
+    "• Estatus: la papelera da de baja y la flecha reactiva.\n"
+    "• Cancelar te regresa a la lista; cambia de sección en la barra lateral."
 )
 
 
